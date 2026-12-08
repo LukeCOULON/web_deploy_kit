@@ -1,91 +1,22 @@
 # Web Deployer
 
-Kit autonome à copier dans la racine d'un projet Python.
+[Français](#fr) · [English](#en) · [Español](#es) · [简体中文](#zh)
 
-L'application reste exécutée sur le PC de l'utilisateur : Web Deploy Kit expose un
-service local et ne déploie pas l'application sur un hébergeur distant.
+Web Deployer lance une application Python sur votre ordinateur ou serveur et peut la rendre accessible sur le réseau. Le projet reste exécuté sur cette machine.
 
-## Installation
+<a id="fr"></a>
+## Français
 
-Copiez le dossier `web_deploy/` et le fichier `deploy.py` à la racine du projet.
+[Installation](#fr-install) · [Utilisation](#fr-use) · [Réseau et sécurité](#fr-network) · [Mise à jour](#fr-update) · [Dépannage](#fr-help) · [Licence](#fr-license) · [English](#en) · [Español](#es) · [简体中文](#zh)
 
-Lancez :
+<a id="fr-install"></a>
+### Installation
 
-```bash
-python deploy.py
-```
+Prérequis requis : Python 3.10 ou plus récent avec Tkinter. Pour utiliser le proxy de la version avancée, installez aussi [Caddy v2](https://caddyserver.com/docs/install). Le tunnel exige [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/). Ces deux programmes sont installés séparément.
 
-L'accueil permet de choisir la version simple ou avancée. La version simple analyse
-automatiquement les fichiers du projet, recherche un serveur Flask, FastAPI ou Django,
-propose des ports disponibles et active le venv si le projet déclare des dépendances.
-Le scan n'exécute pas le code du projet. Les suggestions sont modifiables dans l'onglet
-**Réglages** et peuvent être recalculées depuis **Outils**. La version avancée regroupe
-les réglages dans les onglets **Application**, **Accès réseau** et **Journal**. Elle
-ajoute notamment HTTPS, le tunnel Cloudflare, les contrôles d'accès et les diagnostics
-réseau.
-
-Dans la version avancée, vous pouvez décocher **Proxy public (Caddy)** pour lancer
-l'application en local uniquement. Pour l'exposer sans installer Caddy, sélectionnez
-**Accès direct sans Caddy**. Le serveur écoutera alors sur toutes les interfaces et le
-kit demandera une confirmation avant le lancement. Ce mode n'inclut ni HTTPS, ni
-authentification, ni filtrage réseau par le kit.
-
-Si Caddy est installé, vous pouvez aussi lancer le serveur en local puis utiliser le
-bouton **ACTIVER LE PROXY PUBLIC** pour démarrer Caddy sans arrêter le serveur.
-
-## Mise à jour du kit
-
-Le bouton **Vérifier les mises à jour** de l'accueil et le menu **Projet → Mise à jour du kit**
-dans les deux versions consultent la branche `main` du dépôt
-`LukeCOULON/web_deploy_kit`. La fenêtre liste les fichiers du kit qui changeraient.
-Après confirmation, elle copie `deploy.py`, `README.md` et les fichiers de `web_deploy/`
-depuis le commit affiché. Elle conserve `web_deploy_config.json`, `.venv/`, les fichiers
-de l'application et les fichiers locaux absents du dépôt. Les versions qui ne contiennent
-pas encore le module de mise à jour sont refusées. Arrêtez les services avant
-l'installation, puis redémarrez l'interface. Une archive des fichiers remplacés est
-conservée dans `~/.web_deploy_kit/backups/`.
-
-## Installation automatique via git
-
-**Windows (CMD) :**
-
-```cmd
-git clone https://github.com/LukeCOULON/web_deploy_kit.git "%TEMP%\web_deploy_kit" && xcopy "%TEMP%\web_deploy_kit\web_deploy\*" ".\web_deploy\" /E /I && copy "%TEMP%\web_deploy_kit\deploy.py" ".\deploy.py" && python deploy.py
-```
-
-**Linux (Terminal) :**
-
-```bash
-git clone https://github.com/LukeCOULON/web_deploy_kit.git /tmp/web_deploy_kit && \
-cp -rn /tmp/web_deploy_kit/web_deploy ./web_deploy && \
-cp -n /tmp/web_deploy_kit/deploy.py ./deploy.py && \
-python3 deploy.py
-```
-
-**Précision :** lancez ces commandes dans la racine du projet. Vérifiez que `deploy.py` et `web_deploy/` n'existent pas déjà avant de copier le kit.
-
-## Desinstallation
-
-**Windows (CMD) :**
-
-```cmd
-rmdir /S /Q web_deploy 2>nul & del /Q deploy.py web_deploy_config.json 2>nul & rmdir /S /Q .venv 2>nul
-```
-
-**Linux (Terminal) :**
-
-```bash
-rm -rf web_deploy deploy.py web_deploy_config.json .venv
-```
-
-**Attention :** ces commandes suppriment aussi `.venv`, qui peut contenir des
-dépendances propres au projet. Vérifiez son contenu et sauvegardez-le si nécessaire
-avant de lancer la commande. Les commandes ne suppriment pas les journaux conservés
-dans le dossier utilisateur.
-
-## Exemple
-
-Si votre projet contient :
+1. Placez `deploy.py` et le dossier `web_deploy/` à la racine de votre projet Python.
+2. Ouvrez un terminal dans cette racine et lancez `python deploy.py` sous Windows ou `python3 deploy.py` sous Linux et macOS.
+3. Choisissez **Version simple** ou **Version avancée** sur l'écran d'accueil.
 
 ```text
 mon_projet/
@@ -95,272 +26,252 @@ mon_projet/
 └── deploy.py
 ```
 
-sélectionnez :
+La configuration enregistrée se trouve dans `web_deploy_config.json`, à la racine du projet. La version avancée conserve ses journaux dans `~/.web_deploy_kit/logs/`.
+
+<a id="fr-use"></a>
+### Utilisation
+
+**Version simple.** Un scan local propose un fichier de démarrage, une commande Flask, FastAPI ou Django si le framework est reconnu, des ports disponibles et l'utilisation d'un environnement virtuel. Le scan lit les fichiers sans lancer le projet. Vérifiez les propositions dans **Réglages** avant de cliquer sur **Démarrer le serveur**. Le menu **Outils** permet de relancer le scan. Le proxy HTTP intégré peut être désactivé pour un usage local.
+
+**Version avancée.** Les onglets **Application**, **Accès réseau** et **Journal** regroupent les réglages. Cette version propose Caddy, HTTPS, un tunnel Cloudflare temporaire, l'authentification Basic, le filtrage IP/CIDR, une limite de requêtes, un quota d'upload, la supervision et des diagnostics réseau. Le chemin de santé HTTP et le code attendu sont configurables. Utilisez **Arrêter** avant de quitter si un service tourne.
+
+Quand l'option d'environnement virtuel est activée, le kit crée ou utilise `.venv/`, met à jour `pip`, puis installe `requirements.txt` ou le projet déclaré par `pyproject.toml` ou `setup.py`. La version simple propose cette option lorsque ces fichiers ou un venv existant sont détectés.
+
+<a id="fr-network"></a>
+### Réseau et sécurité
+
+| Mode | Fonctionnement |
+| --- | --- |
+| Local uniquement | Le serveur écoute sur la machine, sans accès public du kit. |
+| Proxy simple | Proxy HTTP intégré à Python. Pas de HTTPS ni de contrôles d'accès Caddy. |
+| Proxy avancé | Caddy publie le serveur en HTTP ou en HTTPS avec un domaine. |
+| Tunnel avancé | Cloudflare fournit une URL HTTPS temporaire via une connexion sortante. |
+| Accès direct avancé | Le serveur écoute sur toutes les interfaces, sans protections Caddy. |
+
+Avec un proxy public, redirigez le port WAN vers **le port public du proxy** sur le PC. En accès direct, redirigez-le vers **le port serveur**. Pour HTTPS automatique, le domaine doit pointer vers l'adresse publique et les ports TCP 80 et 443 doivent être accessibles. Le tunnel ne demande pas de redirection NAT. Une adresse derrière CGNAT peut empêcher l'accès direct par redirection de port.
+
+La version simple expose le service en HTTP lorsqu'on active son proxy. Dans la version avancée, l'authentification Basic est proposée avec HTTPS ou avec le tunnel HTTPS. Avant de publier une application contenant des données privées, vérifiez ses propres contrôles d'accès. Le kit ne teste pas l'accessibilité depuis un réseau extérieur.
+
+<a id="fr-update"></a>
+### Mise à jour
+
+Cliquez sur **Vérifier les mises à jour** à l'accueil ou sur **Projet → Mise à jour du kit** dans l'application. Le kit vérifie la branche `main` du [dépôt GitHub](https://github.com/LukeCOULON/web_deploy_kit), liste les fichiers différents et demande confirmation. Arrêtez les services avant l'installation, puis redémarrez l'interface. Une sauvegarde des fichiers remplacés est enregistrée dans `~/.web_deploy_kit/backups/`. La mise à jour conserve `web_deploy_config.json`, `.venv/` et les fichiers de votre application. Elle refuse une version publiée qui ne contient pas encore le module de mise à jour.
+
+<a id="fr-help"></a>
+### Dépannage et suppression
+
+- **Aucun serveur détecté** — choisissez le fichier de démarrage dans **Réglages**. Vérifiez ensuite le module et les arguments proposés.
+- **Port occupé** — choisissez un autre port ou arrêtez vous-même le programme qui l'utilise.
+- **Accès local opérationnel, accès extérieur indisponible** — vérifiez le pare-feu, la règle NAT, l'adresse WAN et un éventuel CGNAT. Testez depuis un autre réseau.
+- **Caddy ou cloudflared introuvable** — installez le programme correspondant ou configurez `WEB_DEPLOY_CADDY` ou `WEB_DEPLOY_CLOUDFLARED`.
+
+Pour retirer le kit, arrêtez ses services, puis supprimez `deploy.py` et `web_deploy/`. Supprimez `web_deploy_config.json` seulement si vous ne souhaitez pas conserver les réglages. Vérifiez l'usage de `.venv/` par votre projet avant de le supprimer.
+
+<a id="fr-license"></a>
+### Licence
+
+Le code du kit est fourni sous [licence MIT](LICENSE). Cette licence concerne les fichiers de ce dépôt. Caddy, cloudflared et les dépendances de votre application conservent leurs propres licences.
+
+<a id="en"></a>
+## English
+
+[Install](#en-install) · [Use](#en-use) · [Network and security](#en-network) · [Update](#en-update) · [Troubleshooting](#en-help) · [License](#en-license) · [Français](#fr) · [Español](#es) · [简体中文](#zh)
+
+<a id="en-install"></a>
+### Install
+
+You need Python 3.10 or newer with Tkinter. The advanced proxy also requires a separate [Caddy v2 installation](https://caddyserver.com/docs/install). The tunnel requires [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
+
+1. Copy `deploy.py` and `web_deploy/` into your Python project's root directory.
+2. Open a terminal there. Run `python deploy.py` on Windows or `python3 deploy.py` on Linux and macOS.
+3. Select **Simple version** or **Advanced version** on the welcome screen.
 
 ```text
-app/server.py
+my_project/
+├── app/
+│   └── server.py
+├── web_deploy/
+└── deploy.py
 ```
 
-Le serveur doit écouter sur l'adresse et le port configurés.
+Saved settings live in `web_deploy_config.json` at the project root. Advanced mode logs are stored in `~/.web_deploy_kit/logs/`. The interface labels are currently in French.
 
-Web Deploy Kit lance Caddy v2 comme reverse proxy pour HTTP et HTTPS :
+<a id="en-use"></a>
+### Use
+
+**Simple version.** A local scan suggests a startup file, a Flask, FastAPI or Django command when recognized, available ports, and whether to use a virtual environment. The scan reads files without running your application. Review the suggestions in **Réglages** before selecting **Démarrer le serveur**. Use **Outils** to run the scan again. You can disable the built-in HTTP proxy for local use.
+
+**Advanced version.** The **Application**, **Accès réseau** and **Journal** tabs group the controls. This version offers Caddy, HTTPS, a temporary Cloudflare tunnel, Basic authentication, IP/CIDR filtering, request limits, an upload quota, monitoring and network diagnostics. You can configure the HTTP health path and expected status. Select **Arrêter** before closing an active service.
+
+When enabled, the virtual environment option creates or reuses `.venv/`, upgrades `pip`, and installs dependencies from `requirements.txt` or the project defined by `pyproject.toml` or `setup.py`. The simple version suggests this option when it finds one of those files or an existing environment.
+
+<a id="en-network"></a>
+### Network and security
+
+| Mode | Behavior |
+| --- | --- |
+| Local only | The server stays on the machine, without public access through the kit. |
+| Simple proxy | Built-in Python HTTP proxy. No HTTPS or Caddy access controls. |
+| Advanced proxy | Caddy serves the application over HTTP or domain-based HTTPS. |
+| Advanced tunnel | Cloudflare provides a temporary HTTPS URL over an outbound connection. |
+| Advanced direct access | The server listens on all interfaces, without Caddy protections. |
+
+With a public proxy, forward the WAN port to **the proxy's public port** on the computer. With direct access, forward it to **the server port**. Automatic HTTPS needs a domain pointing to the public IP address and reachable TCP ports 80 and 443. The tunnel needs no NAT forwarding. CGNAT can prevent direct access through port forwarding.
+
+The simple proxy serves HTTP. The advanced version offers Basic authentication with HTTPS or the HTTPS tunnel. Check your application's own access controls before exposing private data. The kit cannot verify reachability from an external network.
+
+<a id="en-update"></a>
+### Update
+
+Select **Vérifier les mises à jour** on the welcome screen or **Projet → Mise à jour du kit** in the application. The kit checks the `main` branch of the [GitHub repository](https://github.com/LukeCOULON/web_deploy_kit), lists changed kit files and asks for confirmation. Stop active services first and restart the interface afterward. Replaced files are backed up in `~/.web_deploy_kit/backups/`. The update preserves `web_deploy_config.json`, `.venv/` and your application files. A published version without the updater module is rejected.
+
+<a id="en-help"></a>
+### Troubleshooting and removal
+
+- **No server detected** — select the startup file under **Réglages** and check the suggested module and arguments.
+- **Port in use** — choose another port or stop the other program yourself.
+- **Local access works, external access fails** — check the firewall, NAT rule, WAN address and possible CGNAT. Test from another network.
+- **Caddy or cloudflared missing** — install the program or set `WEB_DEPLOY_CADDY` or `WEB_DEPLOY_CLOUDFLARED`.
+
+To remove the kit, stop its services and remove `deploy.py` and `web_deploy/`. Remove `web_deploy_config.json` only if you no longer need the settings. Check whether your project uses `.venv/` before deleting it.
+
+<a id="en-license"></a>
+### License
+
+The kit's code is available under the [MIT License](LICENSE). The license covers files in this repository. Caddy, cloudflared and your application's dependencies keep their own licenses.
+
+<a id="es"></a>
+## Español
+
+[Instalación](#es-install) · [Uso](#es-use) · [Red y seguridad](#es-network) · [Actualización](#es-update) · [Solución de problemas](#es-help) · [Licencia](#es-license) · [Français](#fr) · [English](#en) · [简体中文](#zh)
+
+<a id="es-install"></a>
+### Instalación
+
+Necesitas Python 3.10 o posterior con Tkinter. El proxy de la versión avanzada también requiere instalar [Caddy v2](https://caddyserver.com/docs/install) por separado. El túnel requiere [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/).
+
+1. Copia `deploy.py` y el directorio `web_deploy/` en la raíz de tu proyecto Python.
+2. Abre una terminal en esa carpeta. Ejecuta `python deploy.py` en Windows o `python3 deploy.py` en Linux y macOS.
+3. Elige **Versión simple** o **Versión avanzada** en la pantalla de inicio.
 
 ```text
-0.0.0.0:8080 -> application locale 127.0.0.1:8000
+mi_proyecto/
+├── app/
+│   └── server.py
+├── web_deploy/
+└── deploy.py
 ```
 
-Installez Caddy séparément avant le déploiement ; le kit vérifie sa version et valide
-sa configuration avant de le lancer. Caddy proxy directement vers l'application et
-gère les upgrades WebSocket, les réponses en streaming et les requêtes longues. Le
-kit ne télécharge ni ne met à jour le binaire Caddy. L'application peut rester liée à
-`127.0.0.1`.
+La configuración se guarda en `web_deploy_config.json`, en la raíz del proyecto. La versión avanzada guarda los registros en `~/.web_deploy_kit/logs/`. Los textos de la interfaz están en francés.
 
+<a id="es-use"></a>
+### Uso
 
-## Fonctionnalités actuellement disponibles
+**Versión simple.** Un análisis local propone un archivo de inicio, un comando para Flask, FastAPI o Django si reconoce el framework, puertos disponibles y el uso de un entorno virtual. El análisis lee los archivos sin ejecutar la aplicación. Revisa las propuestas en **Réglages** antes de pulsar **Démarrer le serveur**. Puedes repetir el análisis desde **Outils**. El proxy HTTP integrado se puede desactivar para uso local.
 
-Web Deploy Kit couvre aujourd'hui la phase de stabilisation et la V4 côté UX/réseau :
+**Versión avanzada.** Las pestañas **Application**, **Accès réseau** y **Journal** reúnen las opciones. Esta versión ofrece Caddy, HTTPS, un túnel temporal de Cloudflare, autenticación Basic, filtrado IP/CIDR, límite de solicitudes, cuota de subida, supervisión y diagnóstico de red. Puedes configurar la ruta de comprobación HTTP y el código esperado. Pulsa **Arrêter** antes de cerrar un servicio activo.
 
-- proxy public local avec Caddy v2 pour HTTP et HTTPS ;
-- validation stricte du binaire Caddy, du Caddyfile et des ports avant lancement ;
-- authentification Basic optionnelle, liste blanche IP/CIDR, rate limiting et quota quotidien d'upload ;
-- coupure puis rétablissement explicites de l'accès public sans arrêter le serveur local ;
-- détection de framework Python (Flask, FastAPI, Django, commandes courantes) ;
-- supervision du serveur et du proxy avec health checks configurables ;
-- diagnostic réseau local : IP publique, CGNAT, double NAT, DNS, pare-feu et redirection NAT ;
-- tunnel Cloudflare Quick Tunnel optionnel pour les cas où le routeur ou le réseau ne permet pas de publier directement ;
-- tableau de bord d'état avec statut du serveur, du proxy, du tunnel et de l'exposition publique.
+Si activas el entorno virtual, el kit crea o reutiliza `.venv/`, actualiza `pip` e instala `requirements.txt` o el proyecto definido en `pyproject.toml` o `setup.py`. La versión simple propone esta opción cuando encuentra alguno de esos archivos o un entorno existente.
 
-Les éléments non encore livrés ou qui restent à formaliser sont notamment la gestion multi-applications et le packaging complet d'installation/désinstallation automatisés.
+<a id="es-network"></a>
+### Red y seguridad
 
-## Environnement virtuel et dépendances
+| Modo | Funcionamiento |
+| --- | --- |
+| Solo local | El servidor permanece en el equipo, sin acceso público a través del kit. |
+| Proxy simple | Proxy HTTP integrado en Python. Sin HTTPS ni controles de acceso de Caddy. |
+| Proxy avanzado | Caddy publica la aplicación por HTTP o HTTPS con un dominio. |
+| Túnel avanzado | Cloudflare proporciona una URL HTTPS temporal mediante una conexión saliente. |
+| Acceso directo avanzado | El servidor escucha en todas las interfaces, sin protecciones de Caddy. |
 
-Lors du déploiement, l'option **Créer/utiliser un venv et installer automatiquement les dépendances** est activée par défaut.
+Con un proxy público, redirige el puerto WAN al **puerto público del proxy** en el equipo. Con acceso directo, redirígelo al **puerto del servidor**. HTTPS automático requiere un dominio que apunte a la IP pública y los puertos TCP 80 y 443 accesibles. El túnel no necesita redirección NAT. CGNAT puede impedir el acceso directo mediante redirección de puertos.
 
-Le kit :
+El proxy simple utiliza HTTP. La versión avanzada ofrece autenticación Basic con HTTPS o con el túnel HTTPS. Revisa los controles de acceso de tu aplicación antes de publicar datos privados. El kit no comprueba el acceso desde una red externa.
 
-1. crée `.venv/` à la racine du projet s'il n'existe pas ;
-2. met à jour `pip` dans ce venv ;
-3. installe les dépendances depuis `requirements.txt` s'il existe ;
-4. sinon, si `pyproject.toml` ou `setup.py` est présent, installe le projet avec `pip install .` ;
-5. lance ensuite le serveur avec le Python du venv, et non avec le Python système.
+<a id="es-update"></a>
+### Actualización
 
-Pour désactiver ce comportement, décochez l'option dans l'interface.
+Pulsa **Vérifier les mises à jour** en el inicio o **Projet → Mise à jour du kit** en la aplicación. El kit consulta la rama `main` del [repositorio de GitHub](https://github.com/LukeCOULON/web_deploy_kit), muestra los archivos diferentes y pide confirmación. Detén los servicios antes de instalar y reinicia la interfaz después. Los archivos sustituidos se guardan en `~/.web_deploy_kit/backups/`. Se conservan `web_deploy_config.json`, `.venv/` y los archivos de tu aplicación. Se rechaza una versión publicada que aún no incluya el módulo de actualización.
 
-## Important
+<a id="es-help"></a>
+### Solución de problemas y eliminación
 
-Le kit ne configure pas automatiquement tous les routeurs/box Internet. Pour exposer le site sur Internet, configurez sur votre routeur une redirection NAT/port forwarding vers la machine qui exécute le kit.
+- **No se detecta el servidor** — selecciona el archivo de inicio en **Réglages** y revisa el módulo y los argumentos propuestos.
+- **Puerto ocupado** — elige otro puerto o detén tú mismo el programa que lo utiliza.
+- **Funciona localmente, pero no desde fuera** — revisa el cortafuegos, la regla NAT, la dirección WAN y CGNAT. Prueba desde otra red.
+- **Falta Caddy o cloudflared** — instala el programa o configura `WEB_DEPLOY_CADDY` o `WEB_DEPLOY_CLOUDFLARED`.
 
-Exemple :
+Para eliminar el kit, detén sus servicios y borra `deploy.py` y `web_deploy/`. Borra `web_deploy_config.json` solo si no necesitas conservar la configuración. Comprueba si tu proyecto utiliza `.venv/` antes de eliminarlo.
+
+<a id="es-license"></a>
+### Licencia
+
+El código del kit se distribuye bajo la [licencia MIT](LICENSE). La licencia cubre los archivos de este repositorio. Caddy, cloudflared y las dependencias de tu aplicación mantienen sus propias licencias.
+
+<a id="zh"></a>
+## 简体中文
+
+[安装](#zh-install) · [使用](#zh-use) · [网络与安全](#zh-network) · [更新](#zh-update) · [故障排查](#zh-help) · [许可证](#zh-license) · [Français](#fr) · [English](#en) · [Español](#es)
+
+<a id="zh-install"></a>
+### 安装
+
+需要 Python 3.10 或更新版本，并安装 Tkinter。高级版代理还需要单独安装 [Caddy v2](https://caddyserver.com/docs/install)。隧道功能需要安装 [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)。
+
+1. 将 `deploy.py` 和 `web_deploy/` 文件夹放在 Python 项目的根目录。
+2. 在项目根目录打开终端。Windows 运行 `python deploy.py`，Linux 和 macOS 运行 `python3 deploy.py`。
+3. 在欢迎界面选择**简易版**或**高级版**。
 
 ```text
-Port WAN 8080 -> IP locale du PC:8080
+我的项目/
+├── app/
+│   └── server.py
+├── web_deploy/
+└── deploy.py
 ```
 
-Une IP publique dynamique peut changer. Pour un vrai service public, un nom de domaine, HTTPS et une solution adaptée de DNS dynamique sont recommandés.
+设置保存在项目根目录的 `web_deploy_config.json`。高级版日志保存在 `~/.web_deploy_kit/logs/`。界面上的文字目前为法语。
 
-Le kit distingue désormais clairement quatre modes d'exposition :
+<a id="zh-use"></a>
+### 使用
 
-1. **Proxy local Caddy** : le service est publié via la machine locale, avec ou sans HTTPS.
-2. **Tunnel Cloudflare Quick Tunnel** : le trafic public est relayé via le service Cloudflare sans ouvrir de port sur le routeur.
-3. **Accès direct sans Caddy** : le serveur est directement lié à toutes les interfaces ; configurez le routeur pour rediriger le port public vers le port serveur.
-4. **Aucun accès public** : le serveur reste local et l'application n'est pas exposée.
+**简易版。** 本地扫描会建议启动文件、识别出的 Flask、FastAPI 或 Django 启动命令、可用端口，以及是否使用虚拟环境。扫描只读取文件，不会运行项目代码。点击**Démarrer le serveur**前，请在**Réglages**中检查建议。可以通过**Outils**菜单重新扫描。只需本地访问时，可以关闭内置 HTTP 代理。
 
-Le tunnel ne garantit pas un accès Internet "illimité" ni un service public durable ; il fournit une URL temporaire et dépend d'un réseau sortant autorisé vers Cloudflare. Le kit l'affiche comme tel et n'affirme jamais une accessibilité externe lorsqu'il n'a pas de preuve depuis un réseau externe.
+**高级版。** **Application**、**Accès réseau**和**Journal**标签页集中管理设置。高级版提供 Caddy、HTTPS、临时 Cloudflare 隧道、Basic 身份验证、IP/CIDR 过滤、请求频率限制、上传配额、运行监控和网络诊断。可以设置 HTTP 健康检查路径和预期状态码。关闭运行中的服务前请点击**Arrêter**。
 
-## Tunnel Cloudflare Quick Tunnel (optionnel)
+启用虚拟环境选项后，工具会创建或复用 `.venv/`，更新 `pip`，并安装 `requirements.txt` 中的依赖，或安装由 `pyproject.toml`、`setup.py` 定义的项目。简易版发现这些文件或已有虚拟环境时会建议启用该选项。
 
-Quand le réseau est derrière CGNAT, double NAT ou qu'un routeur bloque les ports publics, le projet peut utiliser un tunnel Cloudflare en sortie.
+<a id="zh-network"></a>
+### 网络与安全
 
-Le mode tunnel :
+| 模式 | 工作方式 |
+| --- | --- |
+| 仅本地 | 服务器留在本机，工具不提供公网访问。 |
+| 简易代理 | Python 内置 HTTP 代理，不提供 HTTPS 或 Caddy 访问控制。 |
+| 高级代理 | Caddy 通过 HTTP 或使用域名的 HTTPS 发布应用。 |
+| 高级隧道 | Cloudflare 通过出站连接提供临时 HTTPS 地址。 |
+| 高级直连 | 服务器监听所有网络接口，不受 Caddy 保护。 |
 
-- exige le binaire `cloudflared` installé ou configuré via `WEB_DEPLOY_CLOUDFLARED` ;
-- démarre un Quick Tunnel vers `http://127.0.0.1:<port_local>` ;
-- garde le proxy local Caddy en écoute loopback uniquement pour ne pas exposer le service sans le relais ;
-- publie une URL du type `https://<nom>.trycloudflare.com` ;
-- s'arrête avant le proxy local et ne conserve pas l'URL après fermeture explicite.
+使用公网代理时，将路由器的 WAN 端口转发到电脑上的**代理公网端口**。使用直连时，转发到**服务器端口**。自动 HTTPS 要求域名指向公网 IP，且 TCP 80 和 443 端口可从互联网访问。隧道无需设置 NAT 端口转发。CGNAT 可能导致端口转发无法提供直连访问。
 
-Ce mode est utile pour tester un service public sans configuration NAT, mais il ne remplace pas un déploiement métier avec DNS dédié, certificats permanents et contrôle de sécurité complet.
+简易代理使用 HTTP。高级版可在 HTTPS 或 HTTPS 隧道模式下启用 Basic 身份验证。公开含有私人数据的应用前，请检查应用自身的访问控制。工具无法从外部网络验证服务是否可达。
 
-## HTTPS automatique
+<a id="zh-update"></a>
+### 更新
 
-Le proxy public requiert Caddy v2 installé sur le PC. Le mode **HTTPS automatique**
-nécessite aussi un domaine
-public dont l'enregistrement DNS pointe vers l'adresse publique du réseau, et les
-ports TCP 80 et 443 accessibles depuis Internet. En mode HTTPS, le port public est
-443 ; configurez le routeur pour rediriger WAN 80 vers PC 80 et WAN 443 vers PC 443.
-Caddy obtient et renouvelle le certificat automatiquement. Le kit ne télécharge pas
-le binaire Caddy ; installation officielle : https://caddyserver.com/docs/install.
+在欢迎界面点击**Vérifier les mises à jour**，或在应用中选择**Projet → Mise à jour du kit**。工具会检查 [GitHub 仓库](https://github.com/LukeCOULON/web_deploy_kit)的 `main` 分支，列出不同的文件并请求确认。安装前先停止服务，安装后重新启动界面。被替换的文件会备份到 `~/.web_deploy_kit/backups/`。更新会保留 `web_deploy_config.json`、`.venv/` 和应用文件。如果仓库发布的版本尚不包含更新模块，安装会被拒绝。
 
-L'obtention du certificat échouera notamment si le domaine ne résout pas vers ce
-réseau, si le fournisseur utilise un CGNAT, ou si le pare-feu/routeur bloque le port
-80 ou 443. Sur Linux, Caddy doit aussi avoir le droit d'écouter sur ces ports.
+<a id="zh-help"></a>
+### 故障排查与卸载
 
-## Sécurité
+- **未检测到服务器** — 在**Réglages**中选择启动文件，并检查建议的模块和参数。
+- **端口已被占用** — 选择其他端口，或自行停止占用端口的程序。
+- **本地可访问，外网不可访问** — 检查防火墙、NAT 规则、WAN 地址和可能存在的 CGNAT，并从其他网络测试。
+- **找不到 Caddy 或 cloudflared** — 安装对应程序，或设置 `WEB_DEPLOY_CADDY` 或 `WEB_DEPLOY_CLOUDFLARED`。
 
-L'ouverture d'un port peut rendre l'application et ses fonctions accessibles à
-n'importe quel visiteur sur Internet. N'exposez pas une application contenant des
-données sensibles ou conçue uniquement pour un usage local. Une confirmation est
-demandée avant un déploiement avec le proxy actif et avant l'activation du proxy après
-un déploiement local.
+卸载时，先停止工具启动的服务，再删除 `deploy.py` 和 `web_deploy/`。只有不再需要设置时才删除 `web_deploy_config.json`。删除 `.venv/` 前，请确认项目没有继续使用它。
 
-Dans **Accès réseau**, activez **Filtrer par IP/CIDR** pour appliquer une liste
-d'adresses/plages séparées par des virgules. Une liste vide est refusée au démarrage.
-La décision utilise l'adresse du pair transmise par Caddy, pas un en-tête client
-direct. Les adresses refusées reçoivent `403`.
+<a id="zh-license"></a>
+### 许可证
 
-**Limiter requêtes/minute/client** est activé par défaut à 120 requêtes/minute ;
-décochez-le pour le désactiver. Les requêtes au-delà de la limite reçoivent `429` et
-`Retry-After`.
-
-**Quota upload/jour (MiB)** est désactivé par défaut. Quand il est activé, le kit
-additionne les octets des corps de requête annoncés par `Content-Length` et réserve
-ce volume avant transfert. Le compteur est stocké dans
-`~/.web_deploy_kit/security_usage.sqlite3` et se réinitialise à minuit UTC. Il ne
-compte ni les réponses téléchargées ni les en-têtes ; une requête interrompue après
-réservation reste comptée. Les uploads sans longueur déclarée (par exemple chunked)
-reçoivent `411` quand ce quota est actif.
-
-Ces contrôles s'appliquent uniquement lorsque **Proxy public (Caddy)** est actif.
-Ils ne remplacent pas un pare-feu et ne protègent pas les fonctions internes de
-l'application.
-
-Sans le mode HTTPS Caddy, le trafic n'est pas chiffré : n'envoyez pas de données
-sensibles sur le proxy HTTP. Si Basic Auth est activée, le kit demande l'identifiant
-et le mot de passe à chaque déploiement ; ils ne sont gardés qu'en mémoire et ne sont
-pas écrits dans `web_deploy_config.json`. Le proxy retire l'en-tête Basic avant de
-transmettre la requête à l'application.
-
-Le bouton d'accès public permet de couper Caddy sans arrêter le serveur, puis de le
-rétablir avec la même politique de sécurité. Si Caddy était désactivé au déploiement,
-le bouton affiche **ACTIVER LE PROXY PUBLIC** ; après activation, il devient
-**COUPER L'ACCÈS PUBLIC** puis **RÉTABLIR L'ACCÈS PUBLIC** selon son état.
-
-En mode **Accès direct sans Caddy**, le bouton d'accès public indique **ACCÈS DIRECT
-ACTIF**. Le service n'est pas protégé par les contrôles Caddy du kit et le trafic est
-en HTTP. La règle NAT doit rediriger le port WAN choisi vers le port serveur local, par
-exemple `TCP 8080 -> IP_LOCALE_DU_PC:5555`.
-
-## Limites actuelles
-
-- Le serveur Python est lancé comme un processus enfant.
-- Caddy v2 est installé et mis à jour séparément ; le kit ne gère pas le téléchargement du binaire.
-- Le mode HTTPS automatique nécessite un domaine et l'accessibilité des ports TCP 80/443.
-- Le tunnel Cloudflare est optionnel et temporaire ; il ne remplace pas un domaine public stable ni une politique de sécurité permanente.
-- Caddy gère WebSocket, streaming et connexions longues ; ces chemins n'ont pas pu être testés avec le vrai binaire ici.
-- L'authentification Basic est disponible uniquement avec HTTPS ou le tunnel HTTPS Cloudflare.
-- L'allowlist, le rate limit et le quota journalier protègent la passerelle, pas les fonctions internes de l'application.
-- La configuration automatique du routeur n'est pas universelle et dépend du modèle.
-- Le port choisi doit être disponible et autorisé par le pare-feu.
-- Le kit ne vérifie pas lui-même depuis Internet que le pare-feu ou la règle NAT autorise l'accès.
-- La gestion multi-applications n'est pas encore livrée dans le code actif ; chaque déploiement est encore un profil unique, même si l'interface et les diagnostics sont déjà préparés pour une extension.
-
-
-## Préparation de l'accès réseau
-
-Avant de publier une application, vérifiez la configuration du routeur. Les points à
-contrôler sont :
-
-1. où chercher la fonction NAT / Port Forwarding du routeur ;
-2. l'adresse IP locale détectée pour la machine ;
-3. le protocole TCP à sélectionner ;
-4. le port interne du serveur ;
-5. le port externe à ouvrir ;
-6. pourquoi il est recommandé de réserver l'adresse IP locale dans le DHCP.
-
-Exemple de règle :
-
-```text
-IP interne    : 192.168.1.42
-Protocole     : TCP
-Port externe : 8080
-Port interne : 8000 avec Caddy, ou port serveur en accès direct
-```
-
-La version avancée propose aussi un diagnostic réseau dans le menu **Outils**.
-
-
-## Adresse publique
-
-L'interface affiche en haut l'adresse publique détectée et un lien cliquable de la forme :
-
-```text
-http://IP_PUBLIQUE:PORT_PUBLIC
-```
-
-Le port du lien est synchronisé en temps réel avec le champ **Port d'accès**. L'IP publique est rafraîchie périodiquement. Pour que le lien fonctionne depuis Internet, le routeur doit rediriger le port public vers le PC, et le pare-feu Windows/Linux doit autoriser ce port. Certains fournisseurs utilisent un CGNAT : dans ce cas, une simple redirection de port ne suffit pas.
-
-## Diagnostics automatiques
-
-Le journal traduit maintenant plusieurs erreurs courantes en messages lisibles avec une solution courte :
-
-- **PORT DÉJÀ UTILISÉ** — fermer le programme qui utilise le port ou choisir un autre port.
-- **PERMISSION REFUSÉE** — utiliser un port supérieur à 1024 et vérifier les droits.
-- **SERVEUR INJOIGNABLE** — vérifier que l'application écoute sur le port serveur configuré.
-- **FICHIER INTROUVABLE** — vérifier le chemin du projet ou du fichier concerné.
-- **DÉPENDANCE PYTHON MANQUANTE** — installer la dépendance dans le venv ou l'ajouter à `requirements.txt`.
-- **DÉPENDANCE PYTHON INCOMPATIBLE** — vérifier la version de Python et celle du paquet.
-- **DÉLAI D'ATTENTE DÉPASSÉ** — vérifier le démarrage de l'application ou augmenter le délai.
-- **ADRESSE RÉSEAU INVALIDE** — vérifier l'adresse d'écoute utilisée par le serveur ou le proxy.
-- **CONFIGURATION INVALIDE** — vérifier ou recréer `web_deploy_config.json`.
-
-## Vérification non destructive des ports
-
-Avant le lancement, Web Deployer vérifie que les ports sélectionnés sont disponibles.
-Si un port est déjà utilisé, le lancement est refusé et le journal affiche le PID ainsi
-que le nom du processus lorsque le système peut le fournir. Le kit n'arrête jamais un
-processus externe pour libérer un port : choisissez un autre port ou arrêtez vous-même
-le programme concerné.
-
-Lors d'un arrêt, le kit ne gère que le serveur et le proxy qu'il a lui-même lancés.
-Si l'arrêt normal du serveur échoue, l'interface demande confirmation avant de
-forcer l'arrêt. Sans confirmation, le processus reste géré et son état est conservé.
-
-## Supervision et journaux
-
-Après le déploiement, le kit vérifie périodiquement la réponse HTTP du serveur et du
-proxy. Après deux vérifications échouées, l'accès public est arrêté. Le redémarrage
-automatique est désactivé par défaut ; s'il est activé dans l'interface, le nombre
-de tentatives et l'intervalle de vérification sont réglables dans l'interface.
-
-Le bouton **ARRÊTER** ferme le proxy puis le serveur. La fermeture de l'interface
-déclenche également l'arrêt propre des services.
-
-Les journaux sont conservés dans `~/.web_deploy_kit/logs/web-deployer.log` (dans le
-dossier personnel de l'utilisateur), avec rotation à 2 MiB et conservation de cinq
-fichiers. La sortie du serveur est incluse. Sous Linux et macOS, le fichier courant
-est créé avec des permissions privées pour l'utilisateur. Les journaux peuvent
-contenir des informations écrites par l'application ; vérifiez-les avant de les
-partager.
-
-## Détection du serveur et santé
-
-Le bouton **Détecter** analyse statiquement les fichiers Python et les dépendances
-pour suggérer Flask, FastAPI ou Django, un fichier d'entrée, un port et une commande.
-Le code du projet n'est ni importé ni exécuté pendant cette détection. Vérifiez les
-suggestions avant de lancer : elles restent modifiables, et la sélection manuelle
-reste disponible si le framework est inconnu.
-
-Dans **Health check**, choisissez le chemin HTTP, le code attendu et le timeout. Les
-valeurs initiales sont `GET /`, `200` et `3 s`; la vérification périodique utilise
-l'intervalle défini dans les options. Le serveur local est vérifié séparément du
-proxy Caddy. Caddy effectue aussi des vérifications actives de l'upstream. Les
-réponses d'authentification `401/403` du proxy ne sont pas interprétées comme une
-panne de l'application.
-
-## Tests
-
-La suite de tests automatisés reste à ajouter. Vérifiez le lancement et l'arrêt avec une application de test avant toute exposition publique.
-
-## Base locale des ports
-
-Web Deployer inclut une petite base SQLite locale : `web_deploy/data/ports.db`.
-
-Elle contient notamment :
-
-- des ports connus comme sensibles ou refusés par certains navigateurs (`browser_unsafe`) ;
-- des ports souvent réservés à des services réseau et susceptibles d'être filtrés par certaines box/routeurs (`router_reserved`) ;
-- quelques ports courants adaptés à un service Web (`recommended`).
-
-La base sert à prévenir les erreurs avant le déploiement. Elle ne prétend pas connaître les règles particulières de chaque routeur ou fournisseur d'accès : le filtrage des ports publics dépend de l'équipement et du réseau.
-
-Le port public est contrôlé avant le lancement. Un port classé `browser_unsafe` bloque le déploiement avec une proposition de ports alternatifs. L'interface permet aussi de vérifier manuellement le port public.
+本工具包代码采用 [MIT 许可证](LICENSE)。该许可证适用于此仓库中的文件。Caddy、cloudflared 和应用的依赖各自遵循其原有许可证。
