@@ -14,6 +14,8 @@ from web_deploy.core.port_database import check_port, initialize_database
 from web_deploy.core.server_detector import detect_server
 from web_deploy.core.health import check_tcp_listener
 from web_deploy.network.diagnostics import diagnose_network, resolve_domain
+from web_deploy.ui.theme import apply_theme
+from web_deploy.ui.update_dialog import show_update_dialog
 
 CONFIG_FILE = "web_deploy_config.json"
 
@@ -27,13 +29,11 @@ class ConfigUI:
         self._apply_theme()
 
         self.server_file = tk.StringVar()
-        self.module_name = tk.StringVar(value="app")
         self.server_module = tk.StringVar(value="")
         self.server_args = tk.StringVar(value="")
         self.host = tk.StringVar(value="127.0.0.1")
         self.port = tk.IntVar(value=5555)
         self.public_port = tk.IntVar(value=8000)
-        self.auto_start = tk.BooleanVar(value=True)
         self.auto_restart = tk.BooleanVar(value=False)
         self.max_restart_attempts = tk.IntVar(value=3)
         self.health_check_interval = tk.IntVar(value=10)
@@ -53,6 +53,7 @@ class ConfigUI:
         self.auth_enabled = tk.BooleanVar(value=False)
         self._auth_credentials = None
         self.proxy_enabled = tk.BooleanVar(value=True)
+        self.direct_access_enabled = tk.BooleanVar(value=False)
         self.use_venv = tk.BooleanVar(value=True)
         self.show_classic_logs = tk.BooleanVar(value=False)
 
@@ -70,27 +71,10 @@ class ConfigUI:
         self._panel_windows = {}
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         initialize_database()
-        self._show_tutorial()
+        self._show_config_after_tutorial()
 
     def _apply_theme(self):
-        style = ttk.Style(self.root)
-        try:
-            style.theme_use("clam")
-        except tk.TclError:
-            pass
-
-        style.configure("TLabel", font=("TkDefaultFont", 10))
-        style.configure("TFrame", padding=0)
-        style.configure("TLabelframe", padding=10)
-        style.configure("TLabelframe.Label", font=("TkDefaultFont", 10, "bold"))
-        style.configure("TEntry", padding=(6, 4))
-        style.configure("TButton", padding=(12, 7))
-        style.configure("Accent.TButton", padding=(12, 8))
-
-        self.root.option_add("*Font", ("TkDefaultFont", 10))
-        self.root.option_add("*Entry.Font", ("TkDefaultFont", 10))
-        self.root.option_add("*Label.Font", ("TkDefaultFont", 10))
-        self.root.option_add("*Button.Font", ("TkDefaultFont", 10, "bold"))
+        apply_theme(self.root)
 
     def _clear(self):
         for widget in self.root.winfo_children():
@@ -123,7 +107,7 @@ class ConfigUI:
             ("2.", "Cherche la rubrique NAT, Redirection de ports, Port Forwarding ou Serveur virtuel."),
             ("3.", "Crée une règle TCP qui redirige un port public vers le PC qui héberge ton projet."),
             ("4.", f"Adresse IP interne à utiliser : {local_ip}"),
-            ("5.", "Port interne : utilise le même port que celui configuré dans Web Deployer, par défaut 5555."),
+            ("5.", "Avec Caddy, le port interne du routeur est le port public du proxy, par défaut 8000. En accès direct, utilise le port serveur."),
             ("6.", "Port externe : choisis le port que les visiteurs utiliseront, par défaut 8000."),
             ("7.", "Enregistre la règle et, si possible, réserve cette adresse IP dans le DHCP du routeur."),
         ]
@@ -141,7 +125,7 @@ class ConfigUI:
             f"IP interne : {local_ip}\n"
             "Protocole   : TCP\n"
             "Port externe: 8000\n"
-            "Port interne: 5555"
+            "Port interne: 8000 (avec Caddy)"
         )
         ttk.Label(example, text=example_text, justify="left", font=("TkFixedFont", 10)).pack(anchor="w")
 
@@ -293,10 +277,25 @@ class ConfigUI:
         main.pack(fill="both", expand=True)
         main.columnconfigure(0, weight=1)
 
+        menu = tk.Menu(self.root)
+        project_menu = tk.Menu(menu, tearoff=False)
+        project_menu.add_command(label="Enregistrer", command=self._save_config)
+        project_menu.add_command(label="Mise à jour du kit", command=lambda: show_update_dialog(
+            self.root, os.getcwd(), lambda: self._deployment_in_progress or self._services_active or self._public_access_operation
+        ))
+        project_menu.add_command(label="Quitter", command=self._on_close)
+        menu.add_cascade(label="Projet", menu=project_menu)
+        tools_menu = tk.Menu(menu, tearoff=False)
+        tools_menu.add_command(label="Détecter le serveur", command=self._detect_server)
+        tools_menu.add_command(label="Diagnostic réseau", command=lambda: self._open_panel_window("network", "Diagnostic réseau", self._build_network_panel, "800x240"))
+        tools_menu.add_command(label="Vérifier le DNS", command=self._check_domain_dns)
+        menu.add_cascade(label="Outils", menu=tools_menu)
+        self.root.configure(menu=menu)
+
         # En-tête compact : le lien public reste toujours visible.
         header = ttk.Frame(main, padding=(0, 0, 0, 10))
         header.pack(fill="x", pady=(0, 8))
-        ttk.Label(header, text="WEB DEPLOYER", font=("TkDefaultFont", 18, "bold")).pack(side="left")
+        ttk.Label(header, text="Version avancée", style="Title.TLabel").pack(side="left")
         ttk.Label(header, textvariable=self.public_ip, font=("TkDefaultFont", 10, "bold")).pack(side="right", padx=(10, 0))
 
         public_box = ttk.Frame(main, relief="groove", padding=(12, 9))
@@ -310,7 +309,7 @@ class ConfigUI:
         link.bind("<Button-1>", self._open_public_url)
         ttk.Label(
             public_box,
-            text="(redirection NAT requise)",
+            text="(selon le mode d'accès)",
             foreground="#666666"
         ).pack(side="right")
 
@@ -323,7 +322,16 @@ class ConfigUI:
             anchor="w",
         ).pack(fill="x")
 
-        form = self._collapsible_section(main, "Application", expanded=True)
+        notebook = ttk.Notebook(main)
+        notebook.pack(fill="both", expand=True, pady=(0, 10))
+        application_tab = ttk.Frame(notebook, padding=12)
+        network_tab = ttk.Frame(notebook, padding=12)
+        logs_tab = ttk.Frame(notebook, padding=12)
+        notebook.add(application_tab, text="Application")
+        notebook.add(network_tab, text="Accès réseau")
+        notebook.add(logs_tab, text="Journal")
+
+        form = self._collapsible_section(application_tab, "Application", expanded=True)
         form.pack(fill="x")
         form.columnconfigure(1, weight=1)
         form.columnconfigure(3, weight=0)
@@ -333,9 +341,6 @@ class ConfigUI:
         ttk.Button(form, text="Parcourir…", command=self._browse).grid(row=0, column=2, padx=(2, 0))
         ttk.Button(form, text="Détecter", command=self._detect_server).grid(row=0, column=3, padx=(4, 0))
 
-        ttk.Label(form, text="Objet / module :").grid(row=1, column=0, sticky="w", pady=3)
-        ttk.Entry(form, textvariable=self.module_name).grid(row=1, column=1, sticky="ew", padx=7)
-        ttk.Label(form, text="Optionnel").grid(row=1, column=2, sticky="w")
 
         ttk.Label(form, text="Adresse locale :").grid(row=2, column=0, sticky="w", pady=3)
         ttk.Entry(form, textvariable=self.host).grid(row=2, column=1, sticky="ew", padx=7)
@@ -353,17 +358,24 @@ class ConfigUI:
             row=4, column=1, columnspan=2, sticky="ew", padx=7, pady=(5, 0)
         )
 
-        options = self._collapsible_section(main, "Options", expanded=True)
+        options = self._collapsible_section(application_tab, "Options", expanded=True)
         options.pack(fill="x", pady=8)
         options.columnconfigure(1, weight=1)
         for idx in range(0, 5):
             options.columnconfigure(idx, weight=0)
-        ttk.Checkbutton(
+        self.proxy_access_check = ttk.Checkbutton(
             options, text="Proxy public (Caddy)", variable=self.proxy_enabled,
-            command=self._update_security_controls,
-        ).grid(row=0, column=0, sticky="w", padx=(0, 14))
-        ttk.Checkbutton(options, text="Venv + dépendances", variable=self.use_venv).grid(row=0, column=1, sticky="w", padx=(0, 14))
-        ttk.Checkbutton(options, text="Démarrage automatique", variable=self.auto_start).grid(row=0, column=2, sticky="w")
+            command=self._select_proxy_access,
+        )
+        self.proxy_access_check.grid(row=0, column=0, sticky="w", padx=(0, 14))
+        self.direct_access_check = ttk.Checkbutton(
+            options,
+            text="Accès direct sans Caddy",
+            variable=self.direct_access_enabled,
+            command=self._select_direct_access,
+        )
+        self.direct_access_check.grid(row=0, column=1, sticky="w", padx=(0, 14))
+        ttk.Checkbutton(options, text="Venv + dépendances", variable=self.use_venv).grid(row=0, column=2, sticky="w", padx=(0, 14))
         ttk.Checkbutton(options, text="Redémarrage auto.", variable=self.auto_restart).grid(row=1, column=0, sticky="w", padx=(0, 14))
         ttk.Label(options, text="Tentatives max. :").grid(row=1, column=1, sticky="e")
         ttk.Spinbox(
@@ -388,7 +400,7 @@ class ConfigUI:
             ),
         ).grid(row=2, column=1, sticky="w", padx=8, pady=(8, 0))
 
-        security = self._collapsible_section(main, "Accès réseau", expanded=False)
+        security = self._collapsible_section(network_tab, "Accès réseau", expanded=True)
         security.pack(fill="x", pady=(0, 8))
         security.columnconfigure(1, weight=1)
         security.columnconfigure(2, weight=1)
@@ -469,7 +481,7 @@ class ConfigUI:
         )
         self.stop_button.pack(side="right", padx=7)
 
-        status_frame = self._collapsible_section(main, "Journal", expanded=True)
+        status_frame = self._collapsible_section(logs_tab, "Journal", expanded=True)
         status_frame.pack(fill="both", expand=True)
         ttk.Checkbutton(
             status_frame,
@@ -515,7 +527,7 @@ class ConfigUI:
                 state["expanded"] = False
                 header.configure(text=f"+  {title}")
             else:
-                content.pack(fill="x", pady=(2, 0))
+                content.pack(fill="both" if title == "Journal" else "x", expand=title == "Journal", pady=(2, 0))
                 state["expanded"] = True
                 header.configure(text=f"-  {title}")
 
@@ -527,7 +539,7 @@ class ConfigUI:
         )
         header.pack(fill="x")
         if expanded:
-            content.pack(fill="x", pady=(2, 0))
+            content.pack(fill="both" if title == "Journal" else "x", expand=title == "Journal", pady=(2, 0))
         return content
 
     def _open_panel_window(self, key, title, builder, geometry):
@@ -611,6 +623,12 @@ class ConfigUI:
             messagebox.showinfo("Port conseillé", f"Le port {port} est référencé comme adapté à un service Web.")
 
     def _update_public_url(self, *_args):
+        if self.deployer and self.deployer.tunnel and self.deployer.public_url:
+            self.public_url.set(self.deployer.public_url)
+            return
+        if not self.proxy_enabled.get() and not self.direct_access_enabled.get():
+            self.public_url.set("Accès local uniquement")
+            return
         if self.https_enabled.get() and self.https_domain.get().strip():
             self.public_url.set(f"https://{self.https_domain.get().strip()}")
             return
@@ -632,7 +650,11 @@ class ConfigUI:
 
     def _update_security_controls(self, *_args):
         proxy_enabled = self.proxy_enabled.get()
-        if not proxy_enabled and (self.https_enabled.get() or self.tunnel_enabled.get()):
+        direct_access = self.direct_access_enabled.get()
+        if direct_access and proxy_enabled:
+            self.proxy_enabled.set(False)
+            proxy_enabled = False
+        if (not proxy_enabled or direct_access) and (self.https_enabled.get() or self.tunnel_enabled.get()):
             self.https_enabled.set(False)
             self.tunnel_enabled.set(False)
         if self.tunnel_enabled.get() and self.https_enabled.get():
@@ -689,6 +711,16 @@ class ConfigUI:
             except (ValueError, tk.TclError):
                 self.public_port.set(443)
         self._update_public_url()
+
+    def _select_proxy_access(self):
+        if self.proxy_enabled.get():
+            self.direct_access_enabled.set(False)
+        self._update_security_controls()
+
+    def _select_direct_access(self):
+        if self.direct_access_enabled.get():
+            self.proxy_enabled.set(False)
+        self._update_security_controls()
 
     def _refresh_public_ip(self):
         try:
@@ -765,7 +797,9 @@ class ConfigUI:
             last_health = snapshot["last_health_result"]
             if snapshot["last_health_check"]:
                 last_health = f"{snapshot['last_health_check']} · {last_health}"
-            if snapshot.get("public_url"):
+            if snapshot["server"] != "actif" or (snapshot["proxy"] != "actif" and not self.deployer.config.get("direct_access_enabled")):
+                self.public_url.set("Accès public inactif")
+            elif snapshot.get("public_url"):
                 self.public_url.set(snapshot["public_url"])
             else:
                 self._update_public_url()
@@ -797,8 +831,6 @@ class ConfigUI:
 
         if result.server_file:
             self.server_file.set(result.server_file)
-        if result.application:
-            self.module_name.set(result.application)
         self.server_module.set(result.server_module or "")
         self.server_args.set(shlex.join(result.server_args))
         if result.port:
@@ -817,14 +849,13 @@ class ConfigUI:
     def _config_dict(self):
         return {
             "server_file": self.server_file.get().strip(),
-            "module_name": self.module_name.get().strip(),
             "server_module": self.server_module.get().strip() or None,
             "server_args": shlex.split(self.server_args.get()),
             "host": self.host.get().strip(),
             "port": int(str(self.port.get()).strip()),
             "public_port": int(str(self.public_port.get()).strip()),
             "proxy_enabled": bool(self.proxy_enabled.get()),
-            "auto_start": bool(self.auto_start.get()),
+            "direct_access_enabled": bool(self.direct_access_enabled.get()),
             "auto_restart": bool(self.auto_restart.get()),
             "max_restart_attempts": int(self.max_restart_attempts.get()),
             "health_check_interval": int(self.health_check_interval.get()),
@@ -871,7 +902,6 @@ class ConfigUI:
             with open(CONFIG_FILE, encoding="utf-8") as f:
                 cfg = json.load(f)
             self.server_file.set(cfg.get("server_file", ""))
-            self.module_name.set(cfg.get("module_name", "app"))
             self.server_module.set(cfg.get("server_module", "") or "")
             server_args = cfg.get("server_args", [])
             self.server_args.set(shlex.join(server_args) if isinstance(server_args, list) else str(server_args))
@@ -879,7 +909,7 @@ class ConfigUI:
             self.port.set(cfg.get("port", 5555))
             self.public_port.set(cfg.get("public_port", 8000))
             self.proxy_enabled.set(cfg.get("proxy_enabled", True))
-            self.auto_start.set(cfg.get("auto_start", True))
+            self.direct_access_enabled.set(cfg.get("direct_access_enabled", False))
             self.auto_restart.set(cfg.get("auto_restart", False))
             self.max_restart_attempts.set(cfg.get("max_restart_attempts", 3))
             self.health_check_interval.set(cfg.get("health_check_interval", 10))
@@ -928,7 +958,16 @@ class ConfigUI:
     def _deploy(self):
         if self._deployment_in_progress or self._services_active:
             return
-        if self.proxy_enabled.get():
+        if self.direct_access_enabled.get():
+            warning = (
+                "L'application écoutera directement sur toutes les interfaces, sans Caddy, "
+                "sans HTTPS et sans filtrage réseau du kit. Toute personne pouvant joindre "
+                "le port pourra y accéder. Configure une redirection WAN vers le port serveur "
+                "et continue uniquement si tu acceptes ces risques. Continuer ?"
+            )
+            if not messagebox.askyesno("Confirmer l'accès direct", warning):
+                return
+        elif self.proxy_enabled.get():
             if self.tunnel_enabled.get():
                 warning = (
                     "Cloudflare Quick Tunnel va créer une URL HTTPS temporaire. "
@@ -954,8 +993,8 @@ class ConfigUI:
             if not messagebox.askyesno("Confirmer l'exposition publique", warning):
                 return
         if self.auth_enabled.get():
-            if not self.https_enabled.get():
-                messagebox.showerror("Authentification", "Active HTTPS avant l'authentification Basic.")
+            if not (self.https_enabled.get() or self.tunnel_enabled.get()):
+                messagebox.showerror("Authentification", "Active HTTPS ou le tunnel avant l'authentification Basic.")
                 return
             username = simpledialog.askstring(
                 "Authentification Basic", "Identifiant :", parent=self.root
@@ -1014,9 +1053,16 @@ class ConfigUI:
         )
         self.stop_button.configure(state="normal" if self._services_active else "disabled")
         public_active = bool(self.deployer and self.deployer.proxy is not None)
+        direct_active = bool(
+            self.deployer
+            and self.deployer.config.get("direct_access_enabled", False)
+            and self._services_active
+        )
         self.public_access_button.configure(
             text=(
-                "COUPER L'ACCÈS PUBLIC"
+                "ACCÈS DIRECT ACTIF"
+                if direct_active
+                else "COUPER L'ACCÈS PUBLIC"
                 if public_active
                 else "ACTIVER LE PROXY PUBLIC"
                 if not self.proxy_enabled.get()
@@ -1026,12 +1072,15 @@ class ConfigUI:
                 "normal"
                 if self._services_active
                 and not self._public_access_operation
+                and not direct_active
                 else "disabled"
             ),
         )
 
     def _toggle_public_access(self):
         if not self._services_active or self._public_access_operation:
+            return
+        if self.deployer and self.deployer.config.get("direct_access_enabled", False):
             return
         if (
             self.deployer
@@ -1056,6 +1105,7 @@ class ConfigUI:
         threading.Thread(target=self._toggle_public_access_worker, daemon=True).start()
 
     def _toggle_public_access_worker(self):
+        error_message = None
         try:
             if self.deployer.proxy is None:
                 enabling_proxy = not self.deployer.config.get("proxy_enabled", True)
@@ -1077,7 +1127,8 @@ class ConfigUI:
                     raise RuntimeError("L'accès public n'a pas pu être coupé proprement.")
                 status = "Accès public coupé ; le serveur local reste actif."
         except Exception as exc:
-            self._log(f"[ERREUR] {exc}")
+            error_message = str(exc)
+            self._log(f"[ERREUR] {error_message}")
             status = "Échec de la modification de l'accès public."
 
         self._public_access_operation = False
@@ -1090,6 +1141,13 @@ class ConfigUI:
             return
         self.root.after(0, lambda: self.status.set(status))
         self.root.after(0, self._update_deployment_buttons)
+        if error_message:
+            self.root.after(
+                0,
+                lambda message=error_message: messagebox.showerror(
+                    "Accès public", message, parent=self.root
+                ),
+            )
 
     def _sync_proxy_enabled(self):
         self.proxy_enabled.set(True)

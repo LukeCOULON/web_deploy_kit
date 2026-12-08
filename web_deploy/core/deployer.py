@@ -39,7 +39,10 @@ class Deployer:
             server_status = "arrêté"
 
         if self.proxy is None:
-            proxy_status = "coupé" if self.config.get("proxy_enabled", True) else "désactivé"
+            if self.config.get("direct_access_enabled", False):
+                proxy_status = "accès direct sans proxy"
+            else:
+                proxy_status = "coupé" if self.config.get("proxy_enabled", True) else "désactivé"
         else:
             proxy_process = getattr(self.proxy, "process", None)
             if proxy_process is None:
@@ -75,8 +78,9 @@ class Deployer:
         if not (1 <= port <= 65535 and 1 <= public_port <= 65535):
             raise ValueError("Les ports doivent être compris entre 1 et 65535.")
 
-        initialize_database()
-        public_info = check_port(public_port)
+        proxy_enabled = bool(self.config.get("proxy_enabled", True))
+        direct_access_enabled = bool(self.config.get("direct_access_enabled", False))
+        public_info = check_port(public_port) if proxy_enabled or direct_access_enabled else None
         if public_info and public_info["category"] == "browser_unsafe":
             raise ValueError(
                 f"Le port public {public_port} est déconseillé/bloqué par certains navigateurs. "
@@ -97,6 +101,14 @@ class Deployer:
         if host not in ("127.0.0.1", "localhost", "0.0.0.0"):
             raise ValueError("Pour ce kit, l'adresse locale doit être 127.0.0.1, localhost ou 0.0.0.0.")
 
+        if direct_access_enabled and proxy_enabled:
+            raise ValueError("Choisis soit le proxy Caddy, soit l'accès direct sans proxy.")
+        if direct_access_enabled:
+            host = "0.0.0.0"
+            self.config["host"] = host
+        elif host == "0.0.0.0":
+            raise ValueError("Sans accès direct, le serveur doit écouter sur 127.0.0.1 ou localhost.")
+
         try:
             self.config["health_path"] = CaddyGateway.validate_health_path(
                 self.config.get("health_path", "/")
@@ -111,6 +123,8 @@ class Deployer:
         https_enabled = bool(self.config.get("https_enabled", False))
         tunnel_enabled = bool(self.config.get("tunnel_enabled", False))
         auth_enabled = bool(self.config.get("auth_enabled", False))
+        if direct_access_enabled and (https_enabled or tunnel_enabled or auth_enabled):
+            raise ValueError("HTTPS, le tunnel et l'authentification Basic exigent le proxy Caddy.")
         if tunnel_enabled and not self.config.get("proxy_enabled", True):
             raise ValueError("Le tunnel Cloudflare exige l'activation du proxy Caddy.")
         if tunnel_enabled and https_enabled:
@@ -143,6 +157,7 @@ class Deployer:
                 listen_port=443 if https_enabled else public_port,
                 https=https_enabled,
                 listen_host="127.0.0.1" if tunnel_enabled else "0.0.0.0",
+                tunnel=tunnel_enabled,
                 health_path=self.config.get("health_path", "/"),
                 health_status=self.config.get("health_expected_status", 200),
                 health_interval=self.config.get("health_check_interval", 10),
@@ -167,7 +182,6 @@ class Deployer:
         if auth_enabled and not auth_credentials:
             raise ValueError("Saisis un identifiant et un mot de passe avant le déploiement.")
 
-        proxy_enabled = bool(self.config.get("proxy_enabled", True))
         ip_allowlist_enabled = proxy_enabled and bool(
             self.config.get(
                 "ip_allowlist_enabled",
@@ -202,6 +216,9 @@ class Deployer:
         # Le kit est prévu pour être lancé depuis la racine du projet.
         return Path(self.config.get("project_root") or os.getcwd()).resolve()
 
+    def _health_host(self):
+        return "127.0.0.1" if self.config.get("host") == "0.0.0.0" else self.config["host"]
+
     def stop(self, force=False):
         """Arrête proprement le proxy et le serveur lancés par ce déployeur."""
         errors = []
@@ -235,6 +252,9 @@ class Deployer:
         if errors:
             self.log("[ERREUR] Nettoyage incomplet : " + "; ".join(errors))
             return False
+        self.launcher = None
+        self.proxy = None
+        self.tunnel = None
         self.access_policy = None
         self.config.pop("auth_credentials", None)
         self.log("[OK] Services arrêtés proprement.")
@@ -299,6 +319,7 @@ class Deployer:
             health_interval=self.config.get("health_check_interval", 10),
             health_timeout=self.config.get("health_check_timeout", 3),
             listen_host="127.0.0.1" if tunnel_enabled else "0.0.0.0",
+            tunnel=tunnel_enabled,
         )
         self.proxy = proxy
         try:
@@ -348,7 +369,7 @@ class Deployer:
                 reason = "Le processus serveur s'est arrêté."
             else:
                 healthy, _status, reason = http_question_response(
-                    self.config["host"],
+                    self._health_host(),
                     int(self.config["port"]),
                     path=health_path,
                     timeout=timeout,
@@ -377,8 +398,11 @@ class Deployer:
                     if self.proxy is not proxy:
                         continue
                     self.log(f"[ERREUR] Vérification du proxy échouée : {reason}")
-                    self.stop()
-                    return
+                    consecutive_failures += 1
+                    if consecutive_failures >= 2:
+                        self.stop_public_access()
+                        return
+                    continue
 
             if healthy:
                 self._last_health_result = "OK"
@@ -401,10 +425,10 @@ class Deployer:
                     f"({restart_attempts}/{max_restarts})..."
                 )
                 try:
-                    self.launcher.stop()
+                    self.launcher.stop(force=True)
                     self.launcher.start()
                     restarted, _status, reason = http_question_response(
-                        self.config["host"],
+                        self._health_host(),
                         int(self.config["port"]),
                         path=health_path,
                         timeout=timeout,
@@ -418,6 +442,8 @@ class Deployer:
                 except Exception as exc:
                     self.log(f"[ERREUR] Redémarrage du serveur impossible : {exc}")
 
+            if restart_enabled and restart_attempts < max_restarts:
+                continue
             self.log("[ERREUR] Le service ne répond plus ; arrêt de l'accès public.")
             self.stop()
             return
@@ -433,9 +459,8 @@ class Deployer:
 
     def deploy(self):
         self.log("[INFO] Validation...")
-        self.launcher = None
-        self.proxy = None
-        self.tunnel = None
+        if self.launcher or self.proxy or self.tunnel:
+            raise RuntimeError("Des services sont déjà gérés par ce déploiement.")
         self.public_url = None
         self.validate()
 
@@ -487,7 +512,8 @@ class Deployer:
             log_known_error(self.log, exc, "serveur")
             raise
 
-        if not wait_for_http(self.config["host"], server_port, timeout=12):
+        health_host = self._health_host()
+        if not wait_for_http(health_host, server_port, timeout=12):
             exc = RuntimeError("Le serveur Python ne répond pas sur le port configuré.")
             self.log(f"[ERREUR] {exc}")
             log_known_error(self.log, ConnectionRefusedError("connection refused"), "vérification du serveur")
@@ -497,7 +523,7 @@ class Deployer:
         expected_status = int(self.config.get("health_expected_status", 200))
         health_timeout = min(10.0, max(0.5, float(self.config.get("health_check_timeout", 3))))
         ok, status, reason = http_question_response(
-            self.config["host"],
+            health_host,
             server_port,
             path=health_path,
             timeout=health_timeout,
@@ -548,11 +574,14 @@ class Deployer:
                 auth_enabled=bool(self.config.get("auth_enabled")),
                 health_path=self.config.get("health_path", "/"),
                 health_status=self.config.get("health_expected_status", 200),
+                health_interval=self.config.get("health_check_interval", 10),
+                health_timeout=self.config.get("health_check_timeout", 3),
                 listen_host=(
                     "127.0.0.1"
                     if self.config.get("tunnel_enabled")
                     else "0.0.0.0"
                 ),
+                tunnel=bool(self.config.get("tunnel_enabled")),
             )
             try:
                 self.proxy.start()
@@ -607,6 +636,11 @@ class Deployer:
                 log_firewall_advice(self.log, public_port)
                 if self.config.get("https_enabled"):
                     log_firewall_advice(self.log, 80)
+        elif self.config.get("direct_access_enabled", False):
+            self.log(f"[INFO] Accès direct sans proxy sur 0.0.0.0:{server_port} (HTTP non chiffré).")
+            self.log(f"[INFO] Règle NAT attendue : TCP WAN {public_port} -> IP_LOCALE_DU_PC:{server_port}")
+            self.log("[ATTENTION] Les protections réseau de Caddy ne s'appliquent pas en accès direct.")
+            log_firewall_advice(self.log, server_port)
 
         self._start_monitor()
 
@@ -617,10 +651,13 @@ class Deployer:
                 ip = get_public_ip()
                 if ip:
                     self.log(f"[INFO] IP publique détectée : {ip}")
-                    self.log(
-                        f"[INFO] Si ton routeur redirige le port {self.config['public_port']} "
-                        f"vers cette machine, accès possible via : http://{ip}:{self.config['public_port']}"
-                    )
+                    if self.config.get("https_enabled"):
+                        self.log(f"[INFO] Adresse HTTPS configurée : https://{self.config['https_domain']}")
+                    elif self.config.get("proxy_enabled") or self.config.get("direct_access_enabled"):
+                        self.log(
+                            f"[INFO] Si ton routeur redirige le port {self.config['public_port']} "
+                            f"vers cette machine, accès possible via : http://{ip}:{self.config['public_port']}"
+                        )
                 else:
                     self.log("[WARN] IP publique non détectée.")
         except Exception as exc:

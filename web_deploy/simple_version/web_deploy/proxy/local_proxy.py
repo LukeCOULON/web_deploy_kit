@@ -66,6 +66,9 @@ class _ProxyHandler(BaseHTTPRequestHandler):
     def do_HEAD(self):
         self._forward()
 
+    def do_OPTIONS(self):
+        self._forward()
+
     def log_message(self, fmt, *args):
         # Le proxy reste silencieux par défaut.
         pass

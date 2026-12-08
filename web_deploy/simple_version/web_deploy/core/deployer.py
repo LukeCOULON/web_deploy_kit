@@ -36,8 +36,7 @@ class Deployer:
         if not (1 <= port <= 65535 and 1 <= public_port <= 65535):
             raise ValueError("Les ports doivent être compris entre 1 et 65535.")
 
-        initialize_database()
-        public_info = check_port(public_port)
+        public_info = check_port(public_port) if self.config.get("proxy_enabled", True) else None
         if public_info and public_info["category"] == "browser_unsafe":
             raise ValueError(
                 f"Le port public {public_port} est déconseillé/bloqué par certains navigateurs. "
@@ -57,6 +56,8 @@ class Deployer:
 
         if host not in ("127.0.0.1", "localhost", "0.0.0.0"):
             raise ValueError("Pour ce kit, l'adresse locale doit être 127.0.0.1, localhost ou 0.0.0.0.")
+        if host == "0.0.0.0":
+            raise ValueError("En version simple, le serveur doit écouter sur 127.0.0.1 ou localhost.")
 
         return f"Serveur trouvé : {path} | {host}:{port} | accès : :{public_port}"
 
@@ -80,12 +81,15 @@ class Deployer:
         if errors:
             self.log("[ERREUR] Nettoyage incomplet : " + "; ".join(errors))
         else:
+            self.proxy = None
+            self.launcher = None
             self.log("[OK] Services arrêtés proprement.")
+        return not errors
 
     def deploy(self):
         self.log("[INFO] Validation...")
-        self.launcher = None
-        self.proxy = None
+        if self.launcher or self.proxy:
+            raise RuntimeError("Des services sont déjà gérés par ce déploiement.")
         self.validate()
 
         python_executable = None
@@ -121,6 +125,9 @@ class Deployer:
             server_port,
             self.log,
             python_executable=python_executable,
+            module=self.config.get("server_module"),
+            arguments=self.config.get("server_args", ()),
+            working_directory=self._project_root(),
         )
         try:
             self.launcher.start()
@@ -129,13 +136,14 @@ class Deployer:
             log_known_error(self.log, exc, "serveur")
             raise
 
-        if not wait_for_http(self.config["host"], server_port, timeout=12):
+        health_host = "127.0.0.1" if self.config["host"] == "0.0.0.0" else self.config["host"]
+        if not wait_for_http(health_host, server_port, timeout=12):
             exc = RuntimeError("Le serveur Python ne répond pas sur le port configuré.")
             self.log(f"[ERREUR] {exc}")
             log_known_error(self.log, ConnectionRefusedError("connection refused"), "vérification du serveur")
             raise exc
 
-        ok, status, reason = http_question_response(self.config["host"], server_port)
+        ok, status, reason = http_question_response(health_host, server_port)
         if ok:
             self.log(f"[OK] Test question/réponse HTTP : GET / -> {status} {reason}")
         else:

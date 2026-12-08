@@ -22,7 +22,7 @@ class ServerDetection:
     confidence: str
 
 
-_SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", "build", "dist"}
+_SKIP_DIRS = {".git", ".venv", "venv", "__pycache__", "node_modules", "build", "dist", "web_deploy"}
 _DEFAULT_PORTS = {"flask": 5000, "fastapi": 8000, "django": 8000}
 
 
@@ -58,7 +58,7 @@ def _python_files(project_root, selected_file=None):
         selected = Path(selected_file)
         if not selected.is_absolute():
             selected = project_root / selected
-        if selected.is_file() and selected.suffix == ".py":
+        if selected.is_file() and selected.suffix == ".py" and selected.resolve().is_relative_to(project_root):
             files.append(selected.resolve())
 
     for current, dirs, filenames in os.walk(project_root):
@@ -138,6 +138,8 @@ def detect_server(project_root, selected_file=None):
         candidate = Path(selected_file)
         selected_path = candidate if candidate.is_absolute() else root / candidate
         selected_path = selected_path.resolve()
+        if not selected_path.is_relative_to(root):
+            selected_path = None
 
     if framework == "django" and manage_py.is_file():
         entrypoint = manage_py
@@ -153,8 +155,10 @@ def detect_server(project_root, selected_file=None):
         ranked = sorted(
             analyses,
             key=lambda item: (
-                Path(item[0]).name not in preferred,
+                framework not in item[1]["frameworks"],
+                not bool(item[1]["application"]),
                 not item[1]["run_call"],
+                Path(item[0]).name not in preferred,
                 len(item[0].relative_to(root).parts),
                 str(item[0]),
             ),

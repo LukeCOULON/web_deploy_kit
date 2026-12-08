@@ -44,12 +44,15 @@ def http_question_response(
     try:
         if https:
             connection = http.client.HTTPSConnection(
-                host,
+                server_hostname or host,
                 port,
                 timeout=timeout,
                 context=ssl.create_default_context(),
-                server_hostname=server_hostname,
             )
+            if server_hostname and host != server_hostname:
+                connection._create_connection = lambda address, timeout, source_address=None: socket.create_connection(
+                    (host, port), timeout=timeout, source_address=source_address
+                )
         else:
             connection = http.client.HTTPConnection(host, port, timeout=timeout)
         headers = {"User-Agent": "Web-Deployer-Kit/1.0"}

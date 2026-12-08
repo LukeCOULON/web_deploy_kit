@@ -44,7 +44,6 @@ def http_question_response(host, port, path="/", timeout=4):
             status = response.getcode()
             return 200 <= status < 500, status, response.reason or "OK"
     except urllib.error.HTTPError as exc:
-        # Une réponse HTTP 4xx prouve que le serveur répond : le transport fonctionne.
-        return True, exc.code, exc.reason or "HTTP error"
+        return 200 <= exc.code < 500, exc.code, exc.reason or "HTTP error"
     except Exception as exc:
         return False, None, str(exc)

@@ -61,7 +61,7 @@ def find_port_pids(port):
             wanted = f":{port}"
             for line in result.stdout.splitlines():
                 parts = line.split()
-                if len(parts) >= 5 and parts[0].upper().startswith("TCP") and wanted in parts[1] and parts[3].upper() == "LISTENING":
+                if len(parts) >= 5 and parts[0].upper().startswith("TCP") and parts[1].rsplit(":", 1)[-1] == str(port) and parts[3].upper() == "LISTENING":
                     try:
                         pid = int(parts[-1])
                         if pid and pid != os.getpid():

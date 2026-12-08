@@ -29,6 +29,7 @@ class CaddyGateway:
         health_interval=10,
         health_timeout=3,
         listen_host="0.0.0.0",
+        tunnel=False,
     ):
         self.https = bool(domain) if https is None else bool(https)
         self.domain = self.validate_domain(domain) if self.https else None
@@ -36,6 +37,7 @@ class CaddyGateway:
         self.target_port = int(target_port)
         self.listen_port = int(listen_port)
         self.listen_host = str(listen_host)
+        self.tunnel = bool(tunnel)
         if self.listen_host not in ("0.0.0.0", "127.0.0.1", "localhost"):
             raise ValueError("Adresse d'écoute Caddy non autorisée.")
         if not 1 <= self.listen_port <= 65535:
@@ -98,6 +100,7 @@ class CaddyGateway:
         health_interval=10,
         health_timeout=3,
         listen_host="0.0.0.0",
+        tunnel=False,
     ):
         domain = CaddyGateway.validate_domain(domain) if https else None
         upstream_port = int(upstream_port)
@@ -119,17 +122,19 @@ class CaddyGateway:
         if not 200 <= health_status <= 599:
             raise ValueError("Code de health check invalide.")
 
-        site_address = domain if https else (
-            f":{listen_port}" if listen_host == "0.0.0.0" else f"{listen_host}:{listen_port}"
-        )
+        site_address = domain if https else f"http://:{listen_port}"
+        binding = f"    bind {listen_host}\n" if listen_host != "0.0.0.0" else ""
+        client_ip = "{http.request.header.Cf-Connecting-Ip}" if tunnel else "{remote_host}"
         authorization_header = "        header_up -Authorization\n" if auth_enabled else ""
         return (
             "{\n"
             "    admin off\n"
             "}\n\n"
             f"{site_address} {{\n"
+            f"{binding}"
             f"    forward_auth 127.0.0.1:{auth_port} {{\n"
             "        uri /authorize\n"
+            f"        header_up X-Forwarded-For {client_ip}\n"
             "        header_up X-Web-Deploy-Request-Bytes {http.request.header.Content-Length}\n"
             "        header_up X-Web-Deploy-Method {http.request.method}\n"
             "    }\n"
@@ -190,6 +195,7 @@ class CaddyGateway:
                     health_interval=self.health_interval,
                     health_timeout=self.health_timeout,
                     listen_host=self.listen_host,
+                    tunnel=self.tunnel,
                 ),
                 encoding="utf-8",
             )

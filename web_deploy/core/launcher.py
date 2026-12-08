@@ -1,4 +1,5 @@
 import os
+import signal
 import subprocess
 import sys
 import tempfile
@@ -130,13 +131,19 @@ class ServerLauncher:
     def stop(self, timeout=4, force=False):
         process = self.process
         if process and process.poll() is None:
-            process.terminate()
+            if os.name == "nt":
+                process.terminate()
+            else:
+                os.killpg(process.pid, signal.SIGTERM)
             try:
                 process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 if not force:
                     raise
-                process.kill()
+                if os.name == "nt":
+                    process.kill()
+                else:
+                    os.killpg(process.pid, signal.SIGKILL)
                 process.wait(timeout=2)
 
         if process is None or process.poll() is not None:

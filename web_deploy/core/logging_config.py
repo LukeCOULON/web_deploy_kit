@@ -21,6 +21,13 @@ def get_file_logger(log_dir=None):
         )
         if os.name != "nt":
             os.chmod(log_path, 0o600)
+            original_rollover = handler.doRollover
+
+            def private_rollover():
+                original_rollover()
+                os.chmod(log_path, 0o600)
+
+            handler.doRollover = private_rollover
         handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
         logger.addHandler(handler)
 
